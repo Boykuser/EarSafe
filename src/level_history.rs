@@ -289,9 +289,11 @@ pub fn draw_level_history(
             cache.rect = Some(rect_in);
             cache.bg = Some(Arc::new(build_lvlhist_bg(rect_in, r_in)));
         }
-        cache.bg.as_ref().unwrap().clone()
+        cache.bg.clone()
     });
-    p.add(egui::Shape::Mesh(bg));
+    if let Some(bg) = bg {
+        p.add(egui::Shape::Mesh(bg));
+    }
 
     let n = hist.len();
     if n < 2 {
@@ -343,7 +345,7 @@ pub fn draw_level_history(
         }
         // Замыкающий столбец — на правой внешней кромке. Без него анимация
         // прокрутки оставляла у правого края и в правом нижнем углу тёмный шов.
-        col(&mut m, area_rect.right(), n + 1, *hist.last().unwrap());
+        col(&mut m, area_rect.right(), n + 1, hist[n - 1]);
         let cols = m.vertices.len() as u32 / 2;
         for i in 0..(cols - 1) {
             let a = i * 2;
@@ -384,8 +386,10 @@ pub fn draw_level_history(
                     .collect(),
             );
         }
-        for m in cache.bands.as_ref().unwrap() {
-            ph.add(egui::Shape::Mesh(m.clone()));
+        if let Some(bands) = cache.bands.as_ref() {
+            for m in bands {
+                ph.add(egui::Shape::Mesh(m.clone()));
+            }
         }
     });
 

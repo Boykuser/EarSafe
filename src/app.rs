@@ -768,13 +768,17 @@ impl eframe::App for App {
         // ----- О программе (отдельное перемещаемое окно) -----
         // Позиция окна известна только во время ui(); при каждом открытии центрируем
         // окно по главному (иначе при первом показе центр считался от ещё не размещённого окна).
-        if about_center || about_pos.is_none() {
-            about_pos = Some(egui::pos2(
-                root_origin.x + (APP_W - ABOUT_W) / 2.0,
-                root_origin.y + (APP_H - ABOUT_H) / 2.0,
-            ));
-        }
-        let about_screen = about_pos.unwrap();
+        let centered = egui::pos2(
+            root_origin.x + (APP_W - ABOUT_W) / 2.0,
+            root_origin.y + (APP_H - ABOUT_H) / 2.0,
+        );
+        let about_screen = match about_pos {
+            Some(p) if !about_center => p,
+            _ => {
+                about_pos = Some(centered);
+                centered
+            }
+        };
 
         // Как и подменю — показываем окно «О программе» со второго кадра, чтобы
         // не мелькал белый прямоугольник до первой отрисовки.
