@@ -1,5 +1,4 @@
 // Локализация: строки 1:1 перенесены из C#-версии (Program.cs / Localization).
-#![allow(dead_code)]
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
@@ -39,21 +38,6 @@ impl Lang {
             Lang::Fr => "Français",
             Lang::Pt => "Português",
             Lang::Id => "Bahasa Indonesia",
-        }
-    }
-
-    /// Ключ локализации для названия языка (для строки-состояния).
-    pub fn key(self) -> &'static str {
-        match self {
-            Lang::Ru => "Russian",
-            Lang::En => "English",
-            Lang::Zh => "Chinese",
-            Lang::Hi => "Hindi",
-            Lang::Es => "Spanish",
-            Lang::De => "German",
-            Lang::Fr => "French",
-            Lang::Pt => "Portuguese",
-            Lang::Id => "Indonesian",
         }
     }
 
@@ -340,21 +324,16 @@ mod tests {
     }
 
     #[test]
-    fn language_names_and_keys_are_unique_and_nonempty() {
+    fn language_names_are_unique_and_nonempty() {
         let mut natives = Vec::new();
-        let mut keys = Vec::new();
         for &lang in &Lang::ALL {
             let native = lang.native();
-            let key = lang.key();
             assert!(!native.trim().is_empty(), "{lang:?}: пустое название языка");
-            assert!(!key.trim().is_empty(), "{lang:?}: пустой ключ языка");
             assert!(
                 !natives.contains(&native),
                 "дубликат названия языка: {native}"
             );
-            assert!(!keys.contains(&key), "дубликат ключа языка: {key}");
             natives.push(native);
-            keys.push(key);
         }
         assert_eq!(Lang::ALL.len(), 9, "должно быть ровно 9 языков");
     }

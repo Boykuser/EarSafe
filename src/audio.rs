@@ -1,5 +1,4 @@
 // Аудио-движок на WASAPI: пиковые уровни по каналам + лимитер (управление громкостью эндпоинта).
-#![allow(dead_code)]
 
 use std::sync::{Arc, Mutex};
 use std::thread;

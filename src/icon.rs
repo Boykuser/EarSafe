@@ -1,5 +1,4 @@
 // Иконки: app.ico встроена в exe, из неё делаем idle/active (перекрашенную) версии.
-#![allow(dead_code)]
 
 pub const APP_ICO: &[u8] = include_bytes!("../app.ico");
 
