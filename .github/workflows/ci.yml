@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ci:
+    name: fmt · clippy · tests · build
+    # Проект использует Windows-API (WASAPI, трей, Win32), поэтому сборка
+    # возможна только на Windows-раннере.
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Тулчейн зафиксирован на версии, на которой проект проверялся локально.
+      # Чтобы обновить Rust, поменяйте номер здесь (и проверьте локально).
+      - name: Rust 1.100.0
+        uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: rustfmt, clippy
+
+      # Кэш зависимостей и артефактов сборки — ускоряет прогоны.
+      - name: Cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Форматирование (cargo fmt --check)
+        run: cargo fmt --all --check
+
+      - name: Линтер (cargo clippy -D warnings)
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Тесты (cargo test)
+        run: cargo test --locked
+
+      - name: Сборка релиза (cargo build --release)
+        run: cargo build --release --locked
