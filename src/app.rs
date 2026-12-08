@@ -79,6 +79,8 @@ pub struct App {
     // привязанный к реальному времени, чтобы движение шло ровно.
     hist_last_t: f64,
     hist_frac: f32,
+    // Время последнего учтённого отсчёта (для шага сглаживания ленты).
+    hist_dt_t: f64,
     // Монотонные часы процесса: в свёрнутом/скрытом окне eframe вызывает только
     // `logic()`, а egui там намеренно НЕ обновляет `i.time`/`i.stable_dt` — они
     // остаются от последнего показанного кадра. Поэтому и шаг сглаживания, и фазу
@@ -106,7 +108,10 @@ impl App {
         cc.egui_ctx.set_zoom_factor(UI_ZOOM);
 
         let shared = Arc::new(Mutex::new(audio::Shared::default()));
-        audio::spawn(shared.clone(), cc.egui_ctx.clone());
+        // Общее монотонное начало для UI и аудио-потока: по нему аудио метит
+        // отсчёты уровня, а UI раскладывает их по ленте истории.
+        let clock = std::time::Instant::now();
+        audio::spawn(shared.clone(), cc.egui_ctx.clone(), clock);
 
         let lang = Lang::Ru;
         let enabled = false;
@@ -152,7 +157,8 @@ impl App {
             hist_smooth: BOTTOM_DB,
             hist_last_t: -1.0,
             hist_frac: 0.0,
-            clock: std::time::Instant::now(),
+            hist_dt_t: -1.0,
+            clock,
             last_tick: -1.0,
             hist_drag: false,
             peak_l: -120.0,
@@ -172,6 +178,45 @@ impl App {
 
         advance_peak(&mut self.peak_l, &mut self.hold_l, self.disp_l, dt_ms);
         advance_peak(&mut self.peak_r, &mut self.hold_r, self.disp_r, dt_ms);
+    }
+
+    /// Учитывает один отсчёт уровня `mono`, случившийся в момент `t` (монотонные
+    /// секунды): слегка сглаживает и продвигает ленту истории на столько шагов по
+    /// [`HIST_STEP_MS`], сколько прошло времени. Благодаря этому лента строится по
+    /// реальному сигналу, а не «ступеньками» из одного значения за редкий кадр.
+    fn hist_ingest(&mut self, mono: f64, t: f64) {
+        let dt_ms = if self.hist_dt_t < 0.0 {
+            HIST_STEP_MS
+        } else {
+            ((t - self.hist_dt_t) * 1000.0).clamp(1.0, 250.0)
+        };
+        self.hist_dt_t = t;
+        self.hist_smooth = smooth(self.hist_smooth, mono, dt_ms, HIST_TAU_UP, HIST_TAU_DOWN);
+        self.hist_pend = self.hist_pend.max(self.hist_smooth);
+
+        let step_s = HIST_STEP_MS / 1000.0;
+        if self.hist_last_t < 0.0 {
+            self.hist_last_t = t;
+        }
+        let due = ((t - self.hist_last_t) / step_s).floor() as i64;
+        if due >= HIST_N as i64 {
+            // После долгой паузы/сна не «догоняем» ленту одинаковыми сэмплами,
+            // а просто перезапускаем её от текущего значения.
+            self.hist_last_t = t - step_s;
+            self.hist_smooth = self.hist_pend;
+            for v in self.hist.iter_mut() {
+                *v = self.hist_pend;
+            }
+        } else if due > 0 {
+            self.hist_last_t += due as f64 * step_s;
+            let peak = self.hist_pend;
+            for _ in 0..due {
+                self.hist.remove(0);
+                self.hist.push(peak);
+            }
+            // Новый интервал начинаем с текущего (сглаженного) уровня.
+            self.hist_pend = self.hist_smooth;
+        }
     }
 
     /// Возвращает громкость Windows на уровень до лимитера и останавливает
@@ -286,9 +331,10 @@ impl eframe::App for App {
             s.release_ms = self.release;
         }
 
-        let (db_l, db_r, gain_db) = {
-            let s = audio::lock(&self.shared);
-            (s.db_l, s.db_r, s.gain_db)
+        let (db_l, db_r, gain_db, levels) = {
+            let mut s = audio::lock(&self.shared);
+            let levels = s.take_levels();
+            (s.db_l, s.db_r, s.gain_db, levels)
         };
         {
             let s = audio::lock(&self.shared);
@@ -309,39 +355,19 @@ impl eframe::App for App {
         self.last_tick = now;
         self.step(db_l, db_r, gain_db, dt_ms);
 
-        // Лента истории уровня. Источник — пик громкости за интервал между
-        // сэмплами (короткие всплески не теряются) с ОЧЕНЬ лёгким сглаживанием:
-        // быстрая атака сохраняет резкие подъёмы, чуть более мягкий спад убирает
-        // покадровую «дрожь», почти не влияя на резкость. Сэмплы добавляем по
-        // монотонному времени процесса, а не по egui-времени: фаза ленты тогда
-        // чистая функция времени, и движение идёт ровно даже свёрнутым.
-        let mono = db_l.max(db_r);
-        self.hist_smooth = smooth(self.hist_smooth, mono, dt_ms, HIST_TAU_UP, HIST_TAU_DOWN);
-        self.hist_pend = self.hist_pend.max(self.hist_smooth);
-        let step_s = HIST_STEP_MS / 1000.0;
-        if self.hist_last_t < 0.0 {
-            self.hist_last_t = now;
+        // Лента истории уровня. Пока окно развёрнуто, логика вызывается каждый
+        // кадр, и достаточно было бы текущего значения. Но свёрнутое окно eframe
+        // перерисовывает редко (~раз в 100 мс), и тогда лента строилась бы
+        // «ступеньками». Поэтому аудио-поток копит отсчёты уровня (~каждые 10 мс),
+        // а мы проигрываем их по порядку с их реальными временами, затем —
+        // текущее значение. Так история выглядит одинаково и развёрнутой, и в трее.
+        let mono_live = db_l.max(db_r);
+        for s in levels {
+            self.hist_ingest(s.db as f64, s.t);
         }
-        let due = ((now - self.hist_last_t) / step_s).floor() as i64;
-        if due >= HIST_N as i64 {
-            // После долгой паузы/сна не «догоняем» ленту одинаковыми сэмплами,
-            // а просто перезапускаем её от текущего значения.
-            self.hist_last_t = now - step_s;
-            self.hist_smooth = self.hist_pend;
-            for v in self.hist.iter_mut() {
-                *v = self.hist_pend;
-            }
-        } else if due > 0 {
-            self.hist_last_t += due as f64 * step_s;
-            let peak = self.hist_pend;
-            for _ in 0..due {
-                self.hist.remove(0);
-                self.hist.push(peak);
-            }
-            // Новый интервал начинаем с текущего (сглаженного) уровня.
-            self.hist_pend = self.hist_smooth;
-        }
+        self.hist_ingest(mono_live, now);
         // Фаза внутри шага (0..1) — по ней лента непрерывно сдвигается по кадрам.
+        let step_s = HIST_STEP_MS / 1000.0;
         self.hist_frac = (((now - self.hist_last_t) / step_s).clamp(0.0, 1.0)) as f32;
 
         // Обновить меню трея при изменениях и иконку подавления.

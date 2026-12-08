@@ -1,14 +1,29 @@
 // Аудио-движок на WASAPI: пиковые уровни по каналам + лимитер (управление громкостью эндпоинта).
 
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wasapi::{DeviceEnumerator, Direction, initialize_mta};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::System::Com::CLSCTX_ALL;
 
 const MAX_ATTENUATION_DB: f64 = -40.0;
+
+/// Сколько последних отсчётов уровня держим для истории. Пока окно свёрнуто в
+/// трей, eframe зовёт логику редко (~раз в 100 мс, см. `eframe`), а аудио-поток
+/// снимает уровень каждые ~10 мс — накопленное UI и вычитывает пачкой.
+/// 128 отсчётов ≈ 1,3 с: с запасом перекрывает паузу между вызовами логики.
+const LEVELS_CAP: usize = 128;
+
+/// Один отсчёт уровня (пик по каналам), снятый аудио-потоком. `t` — секунды от
+/// общего монотонного начала, `db` — уровень. UI проигрывает накопленные отсчёты
+/// по порядку, поэтому лента истории не «квадратится», когда окно свёрнуто.
+pub struct LevelSample {
+    pub t: f64,
+    pub db: f32,
+}
 
 /// Общее состояние между аудио-потоком и UI.
 pub struct Shared {
@@ -27,6 +42,15 @@ pub struct Shared {
     pub stop_audio: bool,
     /// Аудио-поток подтвердил, что громкость возвращена (можно выходить).
     pub restore_done: bool,
+    /// Накопленные отсчёты уровня ([`LevelSample`]) — вычитываются UI-потоком.
+    pub levels: VecDeque<LevelSample>,
+}
+
+impl Shared {
+    /// Забирает все накопленные отсчёты уровня, очищая буфер.
+    pub fn take_levels(&mut self) -> Vec<LevelSample> {
+        self.levels.drain(..).collect()
+    }
 }
 
 impl Default for Shared {
@@ -43,6 +67,7 @@ impl Default for Shared {
             base_volume: 0.0,
             stop_audio: false,
             restore_done: false,
+            levels: VecDeque::new(),
         }
     }
 }
@@ -64,7 +89,8 @@ fn amp_to_db(a: f32) -> f64 {
 }
 
 /// Запускает аудио-поток. При разрыве устройства поток автоматически пересоздаёт движок.
-pub fn spawn(shared: Arc<Mutex<Shared>>, ctx: eframe::egui::Context) {
+/// `origin` — общее с UI монотонное начало: по нему помечаются отсчёты уровня.
+pub fn spawn(shared: Arc<Mutex<Shared>>, ctx: eframe::egui::Context, origin: Instant) {
     thread::Builder::new()
         .name("EarSafe-Audio".to_string())
         .spawn(move || {
@@ -74,7 +100,7 @@ pub fn spawn(shared: Arc<Mutex<Shared>>, ctx: eframe::egui::Context) {
                 if lock(&shared).stop_audio {
                     break;
                 }
-                if let Err(e) = run_engine(&shared, &ctx) {
+                if let Err(e) = run_engine(&shared, &ctx, origin) {
                     let mut s = lock(&shared);
                     s.status = format!("{e}");
                     s.db_l = -120.0;
@@ -88,7 +114,11 @@ pub fn spawn(shared: Arc<Mutex<Shared>>, ctx: eframe::egui::Context) {
         .ok();
 }
 
-fn run_engine(shared: &Arc<Mutex<Shared>>, ctx: &eframe::egui::Context) -> anyhow::Result<()> {
+fn run_engine(
+    shared: &Arc<Mutex<Shared>>,
+    ctx: &eframe::egui::Context,
+    origin: Instant,
+) -> anyhow::Result<()> {
     let enumerator = DeviceEnumerator::new()?;
     let device = enumerator.get_default_device(Direction::Render)?;
     let meter = device.get_audiometerinformation()?;
@@ -186,6 +216,15 @@ fn run_engine(shared: &Arc<Mutex<Shared>>, ctx: &eframe::egui::Context) -> anyho
             s.db_r = db_r;
             s.gain_db = gain;
             s.base_volume = base_volume;
+            // Копим отсчёты уровня для истории: UI вычитает их пачкой, когда
+            // окно свёрнуто и логика вызывается редко.
+            s.levels.push_back(LevelSample {
+                t: origin.elapsed().as_secs_f64(),
+                db: src as f32,
+            });
+            while s.levels.len() > LEVELS_CAP {
+                s.levels.pop_front();
+            }
         }
 
         tick = tick.wrapping_add(1);
