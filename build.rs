@@ -10,10 +10,10 @@ fn main() {
         res.set("ProductName", "EarSafe");
         res.set("FileDescription", "EarSafe");
         res.set("LegalCopyright", "EarSafe");
-        // Версия в свойствах exe: показываем "1.0" (как в окне «О программе»),
-        // хотя semver в Cargo.toml — 1.0.0.
-        res.set("FileVersion", "1.0");
-        res.set("ProductVersion", "1.0");
+        // Версия в свойствах exe: показываем "1.1" (как в окне «О программе»),
+        // хотя semver в Cargo.toml — 1.1.0.
+        res.set("FileVersion", "1.1");
+        res.set("ProductVersion", "1.1");
         if let Err(e) = res.compile() {
             println!("cargo:warning=winresource: {e}");
         }

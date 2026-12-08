@@ -89,7 +89,7 @@ const RU: Table = &[
     ),
     ("AboutAuthor", "Вайбкодер: tg @Boykovid · vk @Boykuser"),
     ("TrayText", "EarSafe"),
-    ("Version", "v1.0"),
+    ("Version", "v1.1"),
     ("LevelHistory", "История уровня"),
 ];
 
@@ -111,7 +111,7 @@ const EN: Table = &[
     ),
     ("AboutAuthor", "Vibecoder: tg @Boykovid · vk @Boykuser"),
     ("TrayText", "EarSafe"),
-    ("Version", "v1.0"),
+    ("Version", "v1.1"),
     ("LevelHistory", "Level history"),
 ];
 
@@ -133,7 +133,7 @@ const ZH: Table = &[
     ),
     ("AboutAuthor", "Vibecoder: tg @Boykovid · vk @Boykuser"),
     ("TrayText", "EarSafe"),
-    ("Version", "v1.0"),
+    ("Version", "v1.1"),
     ("LevelHistory", "音量历史"),
 ];
 
@@ -155,7 +155,7 @@ const HI: Table = &[
     ),
     ("AboutAuthor", "Vibecoder: tg @Boykovid · vk @Boykuser"),
     ("TrayText", "EarSafe"),
-    ("Version", "v1.0"),
+    ("Version", "v1.1"),
     ("LevelHistory", "स्तर का इतिहास"),
 ];
 
@@ -177,7 +177,7 @@ const ES: Table = &[
     ),
     ("AboutAuthor", "Vibecoder: tg @Boykovid · vk @Boykuser"),
     ("TrayText", "EarSafe"),
-    ("Version", "v1.0"),
+    ("Version", "v1.1"),
     ("LevelHistory", "Historial de nivel"),
 ];
 
@@ -199,7 +199,7 @@ const DE: Table = &[
     ),
     ("AboutAuthor", "Vibecoder: tg @Boykovid · vk @Boykuser"),
     ("TrayText", "EarSafe"),
-    ("Version", "v1.0"),
+    ("Version", "v1.1"),
     ("LevelHistory", "Pegelverlauf"),
 ];
 
@@ -221,7 +221,7 @@ const FR: Table = &[
     ),
     ("AboutAuthor", "Vibecoder: tg @Boykovid · vk @Boykuser"),
     ("TrayText", "EarSafe"),
-    ("Version", "v1.0"),
+    ("Version", "v1.1"),
     ("LevelHistory", "Historique du niveau"),
 ];
 
@@ -243,7 +243,7 @@ const PT: Table = &[
     ),
     ("AboutAuthor", "Vibecoder: tg @Boykovid · vk @Boykuser"),
     ("TrayText", "EarSafe"),
-    ("Version", "v1.0"),
+    ("Version", "v1.1"),
     ("LevelHistory", "Histórico de nível"),
 ];
 
@@ -265,7 +265,7 @@ const ID: Table = &[
     ),
     ("AboutAuthor", "Vibecoder: tg @Boykovid · vk @Boykuser"),
     ("TrayText", "EarSafe"),
-    ("Version", "v1.0"),
+    ("Version", "v1.1"),
     ("LevelHistory", "Riwayat level"),
 ];
 
